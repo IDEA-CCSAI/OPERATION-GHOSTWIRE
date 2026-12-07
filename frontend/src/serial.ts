@@ -1,0 +1,119 @@
+import {useEffect, useRef, useState} from 'react';
+import {commands, type Command} from '../../shared/morse.ts';
+
+const duplicateWindowMs = 35;
+
+export class SerialLines {
+  private line = '';
+  private discard = false;
+  private previous?: {command: Command; receivedAt: number};
+
+  accept(chunk: string, receive: (command: Command) => void, receivedAt = performance.now()) {
+    for (const character of chunk) {
+      if (character === '\n') {
+        const command = this.line.trim() as Command;
+        if (!this.discard && commands.includes(command)) {
+          const duplicate = this.previous?.command === command &&
+            receivedAt - this.previous.receivedAt < duplicateWindowMs;
+          this.previous = {command, receivedAt};
+          if (!duplicate) receive(command);
+        }
+        this.line = '';
+        this.discard = false;
+      } else if (!this.discard) {
+        this.line += character;
+        if (this.line.length > 64) { this.line = ''; this.discard = true; }
+      }
+    }
+  }
+}
+
+export function useSerial(onCommand: (command: Command) => void, unlockAudio: () => void) {
+  const receive = useRef(onCommand);
+  receive.current = onCommand;
+  const device = useRef<SerialPort | null>(null);
+  const reader = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
+  const mounted = useRef(true);
+  const closing = useRef(false);
+  const [state, setState] = useState<'idle' | 'opening' | 'connected' | 'closing'>('idle');
+  const [error, setError] = useState('');
+  const [last, setLast] = useState<Command>();
+  const supported = window.isSecureContext && 'serial' in navigator;
+
+  async function disconnect() {
+    if (!reader.current) return;
+    closing.current = true;
+    setState('closing');
+    await reader.current.cancel().catch(() => {});
+  }
+
+  async function connect() {
+    if (!supported || state !== 'idle') return;
+    unlockAudio();
+    closing.current = false;
+    setState('opening');
+    setError('');
+    setLast(undefined);
+    let port: SerialPort | null = null;
+    let opened = false;
+    try {
+      port = await navigator.serial.requestPort();
+      if (!mounted.current) return;
+      await port.open({baudRate: 115200});
+      opened = true;
+      if (!mounted.current) return;
+      const stream = port.readable;
+      if (!stream) throw new Error('Serial port is unavailable.');
+      device.current = port;
+      const input = stream.getReader();
+      reader.current = input;
+      setState('connected');
+      const decoder = new TextDecoder();
+      const lines = new SerialLines();
+      try {
+        while (!closing.current) {
+          const {value, done} = await input.read();
+          if (done) break;
+          lines.accept(decoder.decode(value, {stream: true}), command => {
+            if (!mounted.current || closing.current) return;
+            setLast(command);
+            receive.current(command);
+          });
+        }
+        if (!closing.current && mounted.current) setError('ESP32 disconnected. Reconnect or use the keyboard.');
+      } finally {
+        input.releaseLock();
+      }
+    } catch (cause) {
+      if (!closing.current && mounted.current && !(cause instanceof DOMException && cause.name === 'NotFoundError')) {
+        setError(opened ? 'ESP32 disconnected. Reconnect or use the keyboard.' :
+          'Could not open the port. Check the cable and close Arduino Serial Monitor.');
+      }
+    } finally {
+      reader.current = null;
+      device.current = null;
+      if (opened && port) await port.close().catch(() => {});
+      if (mounted.current) setState('idle');
+    }
+  }
+
+  useEffect(() => {
+    mounted.current = true;
+    const lost = (event: Event) => {
+      if (event.target !== device.current) return;
+      setError('ESP32 disconnected. Reconnect or use the keyboard.');
+      closing.current = true;
+      setState('closing');
+      void reader.current?.cancel().catch(() => {});
+    };
+    if (supported) navigator.serial.addEventListener('disconnect', lost);
+    return () => {
+      mounted.current = false;
+      closing.current = true;
+      if (supported) navigator.serial.removeEventListener('disconnect', lost);
+      void reader.current?.cancel().catch(() => {});
+    };
+  }, [supported]);
+
+  return {connect, disconnect, error, last, state, supported};
+}
