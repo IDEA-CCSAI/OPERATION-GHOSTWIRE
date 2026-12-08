@@ -50,6 +50,7 @@ const fields = [
   ['minChannel', 'First channel', 1, 999], ['maxChannel', 'Last channel', 1, 999],
   ['words', 'Words per mission', 2, 30], ['minutes', 'Duration in minutes', 1, 180],
   ['threshold', 'Compromise threshold', 1, 29], ['visibility', 'Ciphertext visibility (seconds)', 3, 120],
+  ['submissionWindow', 'Intelligence submission window (seconds)', 3, 300],
 ] as const;
 function Setup({initial}: {initial: Config}) {
   const {connected} = useLive();
@@ -91,6 +92,7 @@ function Setup({initial}: {initial: Config}) {
           <div className="form-grid">{fields.slice(2).map(([key, label, min, max]) =>
             <label key={key}>{label}<input type="number" required min={min} max={max} value={Number.isNaN(config[key]) ? '' : config[key]}
               onChange={event => change(key, event.target.valueAsNumber)}/></label>)}</div>
+          <p className="hint">Both intelligence timers start when a word is transmitted.</p>
           <label>Team cipher<select value={config.cipher} onChange={event => change('cipher', event.target.value as Config['cipher'])}>
             <option value="Random">Random assignment</option><option>Atbash</option><option>Reverse Word</option>
           </select></label>

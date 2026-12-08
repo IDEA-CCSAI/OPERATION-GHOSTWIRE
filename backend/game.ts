@@ -3,6 +3,7 @@ import {cipherWord, type Cipher} from '../shared/morse.ts';
 import {
   actionSchemas, configSchema, defaultConfig, scoringDefaults, teamNames,
   type Config, type IntelligenceResult, type Role, type Score, type Snapshot, type State, type TeamBoard, type TeamResult,
+  type TransmissionView,
 } from '../shared/protocol.ts';
 import type {z} from 'zod';
 
@@ -19,7 +20,8 @@ type Team = {
 type Player = {id: string; team: Team; role: Role; expires: number};
 export const playerSessionMs = 12 * 60 * 60_000;
 type Transmission = {
-  id: string; team: Team; index: number; ciphertext: string; expires: number; attempts: Set<string>;
+  id: string; team: Team; index: number; ciphertext: string; visibleUntil: number; submitUntil: number;
+  attempts: Set<string>; interceptedBy: Set<string>;
 };
 
 const segments = [
@@ -67,7 +69,7 @@ export class Game {
     }
     const radioTime = this.state === 'PAUSED' ? this.pausedAt : time;
     for (const [id, transmission] of this.transmissions) {
-      if (transmission.expires <= radioTime) this.transmissions.delete(id);
+      if (Math.max(transmission.visibleUntil, transmission.submitUntil) <= radioTime) this.transmissions.delete(id);
     }
   }
 
@@ -108,7 +110,11 @@ export class Game {
         break;
       case 'resume':
         requireGame(this.state === 'PAUSED', 'The operation is not paused.');
-        for (const transmission of this.transmissions.values()) transmission.expires += this.now() - this.pausedAt;
+        const pauseDuration = this.now() - this.pausedAt;
+        for (const transmission of this.transmissions.values()) {
+          transmission.visibleUntil += pauseDuration;
+          transmission.submitUntil += pauseDuration;
+        }
         this.deadline = this.now() + this.remaining;
         this.state = 'ACTIVE';
         break;
@@ -227,9 +233,12 @@ export class Game {
     requireGame(team.index === index && index < team.mission.length, 'The requested word position is no longer current.');
     requireGame(word === team.mission[index], 'The submitted word does not match your orders.');
     const id = randomUUID();
+    const time = this.now();
     this.transmissions.set(id, {
-      id, team, index, ciphertext: cipherWord(word, team.cipher), expires: this.now() + this.config.visibility * 1000,
-      attempts: new Set(),
+      id, team, index, ciphertext: cipherWord(word, team.cipher),
+      visibleUntil: time + this.config.visibility * 1000,
+      submitUntil: time + this.config.submissionWindow * 1000,
+      attempts: new Set(), interceptedBy: new Set(),
     });
     team.index++;
     this.award(team, 'word');
@@ -244,9 +253,12 @@ export class Game {
     requireGame(this.state === 'ACTIVE' && player.role === 'DECODER', 'Intelligence submission is unavailable.');
     const tx = this.transmissions.get(id);
     requireGame(tx && tx.team.frequency === channel, 'That transmission is no longer available on this channel.');
+    const time = this.now();
+    requireGame(tx.submitUntil > time, 'The intelligence submission deadline has passed.');
     const attacker = player.team;
     const defender = tx.team;
     requireGame(attacker !== defender, 'Submit enemy transmissions only.');
+    requireGame(tx.visibleUntil > time || tx.interceptedBy.has(attacker.id), 'Your team missed this interception.');
     requireGame(defender.index < defender.mission.length, 'That mission is complete and closed to intelligence claims.');
     requireGame(!tx.attempts.has(attacker.id), 'Your team has already submitted a guess.');
     requireGame(this.teams.some(team => team.id === suspectedTeamId && team !== attacker), 'Choose an enemy team.');
@@ -288,6 +300,26 @@ export class Game {
     };
   }
 
+  private receiveTransmissions(team: Team, channel: number | null, time: number): TransmissionView[] {
+    if (channel === null) return [];
+    const received: TransmissionView[] = [];
+    for (const tx of this.transmissions.values()) {
+      if (tx.team.frequency !== channel) continue;
+      const visible = tx.visibleUntil > time;
+      const mine = tx.team === team;
+      if (visible && !mine) tx.interceptedBy.add(team.id);
+      if (!visible && !tx.interceptedBy.has(team.id)) continue;
+      received.push({
+        id: tx.id, ...(visible ? {ciphertext: tx.ciphertext} : {}), mine,
+        attempted: tx.attempts.has(team.id),
+        eligible: !mine && tx.submitUntil > time && tx.team.index < tx.team.mission.length,
+        visibilityRemaining: Math.max(0, tx.visibleUntil - time),
+        submissionRemaining: Math.max(0, tx.submitUntil - time),
+      });
+    }
+    return received.reverse();
+  }
+
   snapshot(token: string, admin: boolean, channel: number | null, connected: ReadonlySet<string>): Snapshot {
     this.tick();
     const radioTime = this.state === 'PAUSED' ? this.pausedAt : this.now();
@@ -316,11 +348,7 @@ export class Game {
       role, team: this.board(team), frequency: team.frequency, senderTaken: !!team.lease,
       teammates: [...this.players.values()].filter(member => member.team === team && connected.has(member.id)).length,
       range: [this.config.minChannel, this.config.maxChannel], audio: this.config.audio, channel: tuned,
-      transmissions: [...this.transmissions.values()].filter(tx => tx.team.frequency === tuned).map(tx => ({
-        id: tx.id, ciphertext: tx.ciphertext, mine: tx.team === team,
-        attempted: tx.attempts.has(team.id), eligible: tx.team !== team && tx.team.index < tx.team.mission.length,
-        ttl: Math.max(0, tx.expires - radioTime),
-      })).reverse(),
+      transmissions: this.receiveTransmissions(team, tuned, radioTime),
     };
     if (team.lease?.owner === token) {
       snapshot.player.lease = team.lease.key;

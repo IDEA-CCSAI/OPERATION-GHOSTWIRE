@@ -21,7 +21,7 @@ For live frontend and backend reloads run `npm.cmd run dev` and open [port 5173]
 1. Sign in at `/admin`. The defaults create three teams, channels 1–20, and ten-word missions with a 20-minute timer. Validate or edit settings before opening the lobby.
 2. Open the lobby and distribute the four-digit team codes privately. Participants select **Mission** and enter their code. Each team gets one radio operator and can have multiple intelligence agents.
 3. Start the operation. Operators enter a complete required word in Morse and click **Send Word**. Intelligence agents hear radio tones by default once the browser allows audio. Tuning a channel unlocks playback when the browser requires an interaction. Use **Mute audio** to listen silently.
-4. **Pause operation** stops the timer and freezes the remaining visibility of ciphertext. **End game** publishes the results. **Reset operation** revokes old codes and returns players to the waiting screen.
+4. **Pause operation** freezes the game timer, ciphertext visibility, and intelligence submission deadlines. **End game** publishes the results. **Reset operation** revokes old codes and returns players to the waiting screen.
 
 Players can use **Back to team briefing** during play. **Release sender role** and **Leave decoder role** let them switch roles while staying on the team. **Leave team** signs them out as a participant and frees their role immediately. The Game Master can use **Back to home** and return to the active dashboard via **HQ console**.
 
@@ -69,7 +69,8 @@ Set `NODE_ENV=production`, `PUBLIC_ORIGIN=https://ghostwire.example.edu` with no
 - `npm test` runs input, rule, and multiplayer integration tests.
 - After building, `npm run test:browser` exercises installed Chrome and Edge in isolated browser profiles. Keyboard input simulates the controller.
 - For a manual multiplayer rehearsal, use separate browser profiles or devices for the game master, operator, and opposing intelligence agent. Tabs in one browser profile share the same team.
-- Each attacking team gets one guess per visible transmission. Select the intercepted message, click **Decode**, enter the decoded word, choose the team you think sent it, and click **Submit to HQ**. Both the team and the word must be correct to score. Distinct occurrences of a repeated word can each score. Compromise requires one opposing team to reach the threshold by itself. Completed missions close further intelligence claims.
+- Both intelligence timers start when a word is transmitted. By default, ciphertext is visible for 10 seconds, and teams that caught it have 40 seconds total to submit. A caught transmission stays selectable after its ciphertext is hidden. The Game Master can adjust both timers in setup before opening the lobby.
+- Each attacking team gets one guess per intercepted transmission. Select the intercepted message, click **Decode**, enter the decoded word, choose the team you think sent it, and click **Submit to HQ**. Both the team and the word must be correct to score. Distinct occurrences of a repeated word can each score. Compromise requires one opposing team to reach the threshold by itself. Completed missions close further intelligence claims.
 - Sender reservations last roughly 15 seconds without a heartbeat. Completed words survive a handover. The local unfinished word clears on reconnect.
 - **No database is required.** Sessions, scores, mission progress, and lobby configuration live in server memory. A server restart clears the operation. There is no permanent account or results archive. Rehearse on the actual workshop boards and classroom network before the event.
 

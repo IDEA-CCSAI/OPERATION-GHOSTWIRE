@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {Game, makeMissions} from '../backend/game.ts';
 import {cipherWord, emptyInput, enter, type Command} from '../shared/morse.ts';
-import {configSchema, defaultConfig} from '../shared/protocol.ts';
+import {configSchema, defaultConfig, type Config} from '../shared/protocol.ts';
 import {SerialLines} from '../frontend/src/serial.ts';
 
-function fixture() {
+function fixture(timing: Partial<Pick<Config, 'visibility' | 'submissionWindow'>> = {}) {
   let time = 100;
   const game = new Game(() => time);
   const view = (who = '', channel: number | null = null) => game.snapshot(who, false, channel, new Set());
   const admin = () => game.snapshot('', true, null, new Set()).admin!;
-  game.open({...defaultConfig, words: 4, threshold: 2, visibility: 3});
+  game.open({...defaultConfig, words: 4, threshold: 2, visibility: 3, ...timing});
   const [alpha, bravo, charlie] = admin().teams;
   game.join(alpha.code, 'sender');
   game.join(alpha.code, 'backup');
@@ -141,22 +141,46 @@ test('completion commits before a later claim and awards a secured bonus', () =>
   assert.equal(view('sender').player!.team.score, 120);
 });
 
-test('pause freezes visibility and timer, expiry rejects claims, clock finishes operation', () => {
+test('ciphertext hides before submission closes, and pause freezes both deadlines', () => {
   const {game, send, alpha, view, advance} = fixture();
   const transmission = send(0);
+  assert.equal(defaultConfig.visibility, 10);
+  assert.equal(defaultConfig.submissionWindow, 40);
   advance(1200);
   game.control('pause');
   const remaining = view().remaining;
   advance(9000);
   assert.equal(view().remaining, remaining);
-  assert.equal(view('spy', alpha.frequency).player!.transmissions[0].ttl, 1800);
+  const paused = view('spy', alpha.frequency).player!.transmissions[0];
+  assert.equal(paused.visibilityRemaining, 1800);
+  assert.equal(paused.submissionRemaining, 38800);
   assert.throws(() => game.claim('spy', alpha.frequency, transmission, alpha.mission[0], alpha.id), /unavailable/);
   game.control('resume');
   advance(1800);
+  const hidden = view('spy', alpha.frequency).player!.transmissions[0];
+  assert.equal(hidden.id, transmission);
+  assert.equal('ciphertext' in hidden, false);
+  assert.equal(hidden.submissionRemaining, 37000);
+  assert.equal(hidden.eligible, true);
+  assert.equal(view('other', alpha.frequency).player!.transmissions.length, 0);
+  assert.throws(() => game.claim('other', alpha.frequency, transmission, alpha.mission[0], alpha.id), /missed/);
+  assert.deepEqual(game.claim('spy', alpha.frequency, transmission, alpha.mission[0], alpha.id), {outcome: 'correct', points: 15});
+  advance(37000);
   assert.equal(view('spy', alpha.frequency).player!.transmissions.length, 0);
   assert.throws(() => game.claim('spy', alpha.frequency, transmission, alpha.mission[0], alpha.id), /no longer available/);
   advance(remaining);
   assert.equal(view().state, 'FINISHED');
+});
+
+test('a shorter submission window can close while the ciphertext is still visible', () => {
+  const {game, view, send, advance, alpha} = fixture({visibility: 10, submissionWindow: 3});
+  const id = send(0);
+  advance(3000);
+  const viewAfterDeadline = view('spy', alpha.frequency).player!.transmissions[0];
+  assert.equal(viewAfterDeadline.id, id);
+  assert.ok(viewAfterDeadline.ciphertext);
+  assert.equal(viewAfterDeadline.eligible, false);
+  assert.throws(() => game.claim('spy', alpha.frequency, id, alpha.mission[0], alpha.id), /deadline/);
 });
 
 test('sender heartbeat, lease expiry, handover and release block stale sends', () => {

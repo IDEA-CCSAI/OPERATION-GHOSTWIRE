@@ -9,13 +9,14 @@ export const scoringLabels: Record<keyof typeof scoringDefaults, string> = {
 };
 export const defaultConfig = {
   teamCount: 3, teamNames: [], minChannel: 1, maxChannel: 20, words: 10, minutes: 20, threshold: 4,
-  cipher: 'Random', visibility: 20, lateJoin: true, audio: true, scoring: scoringDefaults,
+  cipher: 'Random', visibility: 10, submissionWindow: 40, lateJoin: true, audio: true, scoring: scoringDefaults,
 } satisfies Config;
 export const configSchema = z.object({
   teamCount: integer(2, 6), teamNames: z.array(z.string().trim().max(24)).max(6),
   minChannel: integer(1, 999), maxChannel: integer(1, 999), words: integer(2, 30),
   minutes: integer(1, 180), threshold: integer(1, 29),
   cipher: z.enum(['Random', 'Atbash', 'Reverse Word']), visibility: integer(3, 120),
+  submissionWindow: integer(3, 300).default(40),
   lateJoin: z.boolean(), audio: z.boolean(),
   scoring: z.object({
     word: integer(0, 10000), completion: integer(0, 10000), intelligence: integer(0, 10000),
@@ -65,7 +66,8 @@ export type AdminTeam = TeamResult & {
   code: string; senderTaken: boolean; senderConnected: boolean; members: {id: string; role: Role; connected: boolean}[];
 };
 export type TransmissionView = {
-  id: string; ciphertext: string; mine: boolean; attempted: boolean; eligible: boolean; ttl: number;
+  id: string; ciphertext?: string; mine: boolean; attempted: boolean; eligible: boolean;
+  visibilityRemaining: number; submissionRemaining: number;
 };
 export type IntelligenceResult =
   | {outcome: 'correct'; points: number}

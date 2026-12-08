@@ -2,10 +2,10 @@ import {useEffect, useId, useRef, useState, type FormEvent} from 'react';
 import type {IntelligenceResult, TeamBoard, TransmissionView} from '../../shared/protocol.ts';
 import {errorText, socket, unpack} from './network';
 
-export function IntelligenceDialog({intercept, teams, secondsRemaining, unavailable, onClose, onResult}: {
-  intercept: Pick<TransmissionView, 'id' | 'ciphertext'>;
+export function IntelligenceDialog({id, transmission, teams, unavailable, onClose, onResult}: {
+  id: string;
+  transmission?: TransmissionView;
   teams: Pick<TeamBoard, 'id' | 'name'>[];
-  secondsRemaining: number;
   unavailable?: string;
   onClose: () => void;
   onResult: (result: IntelligenceResult) => void;
@@ -17,6 +17,8 @@ export function IntelligenceDialog({intercept, teams, secondsRemaining, unavaila
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const canSubmit = !unavailable && !busy && !!suspectedTeamId && /^[A-Z]+$/.test(answer.trim());
+  const visibilitySeconds = Math.ceil((transmission?.visibilityRemaining ?? 0) / 1000);
+  const submissionSeconds = Math.ceil((transmission?.submissionRemaining ?? 0) / 1000);
 
   useEffect(() => {
     const element = dialog.current;
@@ -31,7 +33,7 @@ export function IntelligenceDialog({intercept, teams, secondsRemaining, unavaila
     setError('');
     try {
       const result = unpack<IntelligenceResult>(await socket.timeout(3500).emitWithAck('decoder:intelligence', {
-        id: intercept.id, answer, suspectedTeamId,
+        id, answer, suspectedTeamId,
       }));
       onResult(result);
     } catch (cause) {
@@ -46,9 +48,12 @@ export function IntelligenceDialog({intercept, teams, secondsRemaining, unavaila
   }}>
     <h2 id={title}>Decode interception</h2>
     <p className="intel-intercept">
-      <span>Intercepted word <strong className="mono">{intercept.ciphertext}</strong></span>
-      <span aria-label={`${secondsRemaining} seconds left for this intercept`}>{secondsRemaining}s left</span>
+      {transmission?.ciphertext
+        ? <span>Intercepted word <strong className="mono">{transmission.ciphertext}</strong></span>
+        : <span>Ciphertext hidden</span>}
+      {visibilitySeconds > 0 && <span>Visible for {visibilitySeconds}s</span>}
     </p>
+    <p>Submit in <strong className="mono">{submissionSeconds}s</strong></p>
     <form onSubmit={submit}>
       <label>Decoded word<input autoFocus autoComplete="off" spellCheck={false} autoCapitalize="characters"
         maxLength={40} value={answer} onChange={event => setAnswer(event.target.value.toUpperCase())} disabled={busy}/></label>

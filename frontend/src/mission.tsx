@@ -195,7 +195,7 @@ function Decoder({player, snapshot}: {player: Player; snapshot: Snapshot}) {
   });
   const [direct, setDirect] = useState(String(channel));
   const [selected, setSelected] = useState('');
-  const [report, setReport] = useState<Pick<TransmissionView, 'id' | 'ciphertext'>>();
+  const [reportId, setReportId] = useState<string>();
   const [result, setResult] = useState<IntelligenceResult>();
   const [error, setError] = useState('');
   const [signal, setSignal] = useState(false);
@@ -235,10 +235,10 @@ function Decoder({player, snapshot}: {player: Player; snapshot: Snapshot}) {
   const transmissions = connected && player.channel === channel ? player.transmissions : [];
   const capture = transmissions.find(tx => tx.id === selected) ?? transmissions.find(tx => tx.eligible && !tx.attempted);
   const canGuess = snapshot.state === 'ACTIVE' && !!capture?.eligible && !capture.attempted && connected;
-  const reported = report && transmissions.find(tx => tx.id === report.id);
+  const reported = transmissions.find(tx => tx.id === reportId);
   const unavailable = !connected ? 'Reconnect to headquarters to submit.'
     : snapshot.state !== 'ACTIVE' ? 'Wait for headquarters to resume the operation.'
-    : !reported ? 'This interception has expired.'
+    : !reported || reported.submissionRemaining === 0 ? 'The intelligence submission deadline has passed.'
     : reported.attempted ? 'Your team has already submitted a guess.'
     : !reported.eligible ? 'This mission has closed to intelligence claims.'
     : undefined;
@@ -267,21 +267,26 @@ function Decoder({player, snapshot}: {player: Player; snapshot: Snapshot}) {
           onSelect={() => setSelected(tx.id)}/>)}</div>
         : <p>Scan other channels. Intercepted words appear here briefly when a team transmits.</p>}
       {transmissions.length > 0 && <button type="button" className="primary" disabled={!canGuess}
-        onClick={() => { if (capture) setReport({id: capture.id, ciphertext: capture.ciphertext}); }}>Decode</button>}
+        onClick={() => setReportId(capture?.id)}>Decode</button>}
       {error && <p role="alert" className="error">{error}</p>}
     </section>
-    {report && <IntelligenceDialog intercept={report} secondsRemaining={Math.ceil((reported?.ttl ?? 0) / 1000)}
+    {reportId && <IntelligenceDialog id={reportId} transmission={reported}
       teams={snapshot.board.filter(team => team.id !== player.team.id).sort((a, b) => a.name.localeCompare(b.name))}
-      unavailable={unavailable} onClose={() => setReport(undefined)}
-      onResult={next => {setReport(undefined); setResult(next);}}/>}
+      unavailable={unavailable} onClose={() => setReportId(undefined)}
+      onResult={next => {setReportId(undefined); setResult(next);}}/>}
     <IntelligenceToast result={result} onDismiss={dismissResult}/>
     <CipherReference />
   </div>;
 }
 function Capture({transmission: tx, selected, onSelect}: {transmission: TransmissionView; selected: boolean; onSelect: () => void}) {
   return <button type="button" className="capture" aria-pressed={selected} onClick={onSelect}>
-    <small>{tx.mine ? 'Own team' : tx.attempted ? 'Attempt used' : !tx.eligible ? 'Mission closed' : 'Unknown sender'}</small>
-    <strong>{tx.ciphertext}</strong><span>{Math.ceil(tx.ttl / 1000)}s</span>
+    <small>{tx.mine ? 'Own team' : tx.attempted ? 'Attempt used' : tx.submissionRemaining === 0 ? 'Submission closed'
+      : !tx.eligible ? 'Mission closed' : 'Unknown sender'}</small>
+    <strong>{tx.ciphertext ?? 'Ciphertext hidden'}</strong>
+    <div className="capture-timers">
+      {tx.ciphertext && <span>Visible {Math.ceil(tx.visibilityRemaining / 1000)}s</span>}
+      <span>Submit {Math.ceil(tx.submissionRemaining / 1000)}s</span>
+    </div>
   </button>;
 }
 

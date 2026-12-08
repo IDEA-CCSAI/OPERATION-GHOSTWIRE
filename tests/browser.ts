@@ -58,6 +58,12 @@ async function run(channel: string) {
     await heading(admin, 'Set up the operation').waitFor();
     await admin.getByLabel('Words per mission').fill('3');
     await admin.getByLabel('Compromise threshold').fill('1');
+    const visibility = admin.getByLabel('Ciphertext visibility (seconds)');
+    const submission = admin.getByLabel('Intelligence submission window (seconds)');
+    assert.equal(await visibility.inputValue(), '10');
+    assert.equal(await submission.inputValue(), '40');
+    await visibility.fill('4');
+    await submission.fill('15');
     await admin.getByLabel('Team cipher').selectOption('Atbash');
     await button(admin, 'Validate configuration').click();
     await admin.getByText('Configuration is valid.').waitFor();
@@ -112,6 +118,10 @@ async function run(channel: string) {
     assert.equal(await dialog.getByRole('radio', {name: charlie.name, exact: true}).isChecked(), false);
     if (process.env.GHOSTWIRE_INTEL_SCREENSHOT && channel === 'chrome')
       await dialog.screenshot({path: process.env.GHOSTWIRE_INTEL_SCREENSHOT, animations: 'disabled'});
+    await dialog.getByText('Ciphertext hidden', {exact: true}).waitFor();
+    assert.equal(await dialog.getByText(cipherWord(first, 'Atbash'), {exact: true}).count(), 0);
+    assert.equal(await dialog.getByLabel('Decoded word').inputValue(), first);
+    assert.equal(await submitIntel.isEnabled(), true);
     await submitIntel.click();
     await spy.getByText('Correct team and word', {exact: true}).waitFor();
     await spy.getByText('+55 points', {exact: true}).waitFor();
