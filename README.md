@@ -38,9 +38,9 @@ Open [the workshop starter](firmware/starter/starter.ino) or [the complete refer
 | Delete | 5 | `DELETE` |
 | Confirm letter | 6 | `CONFIRM` |
 
-Wire each switch between the indicated GPIO and GND. The reference sketch prints a line when it sees a press and waits for that button to be released. Press one button at a time. The starter shows just `DOT` so students can copy the pattern for the other buttons. Check your board pinout and adjust the pin numbers if needed. Avoid boot-strapping pins and pins in use by onboard peripherals or native USB.
+Wire each switch between the indicated GPIO and GND. The reference sketch checks the buttons every 25 ms and sends a new line only when the set of held buttons changes. For example, `BUTTONS DOT` means the dot button is down, and `BUTTONS` means all buttons are up. The browser counts each new press once. The starter shows just `DOT` so students can copy the pattern for the other buttons. Check your board pinout and adjust the pin numbers if needed. Avoid boot-strapping pins and pins in use by onboard peripherals or native USB.
 
-On a native USB board, enable **USB CDC On Boot** when the option is available. For a USB-to-UART board, disable it and select the USB-to-UART port. Upload and verify one command per press in Serial Monitor at 115200 baud. **Close Serial Monitor before clicking Connect ESP32** in desktop Chrome or Edge. Select the port when prompted.
+On a native USB board, enable **USB CDC On Boot** when the option is available. For a USB-to-UART board, disable it and select the USB-to-UART port. Upload and verify both press and release lines in Serial Monitor at 115200 baud. **Close Serial Monitor before clicking Connect ESP32** in desktop Chrome or Edge. Select the port when prompted.
 
 [Espressif USB CDC setup](https://docs.espressif.com/projects/arduino-esp32/en/latest/tutorials/cdc_dfu_flash.html#usb-cdc)
 

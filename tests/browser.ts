@@ -72,6 +72,7 @@ async function run(channel: string) {
       await button(page, 'Join team').click();
       await heading(page, 'Team briefing').waitFor();
       await button(page, role).click();
+      await button(page, page === sender ? 'Release sender role' : 'Leave decoder role').waitFor();
     }
     await button(admin, 'Start operation').click();
     await heading(sender, 'Radio operator').waitFor();
@@ -182,16 +183,16 @@ async function simulateController(page: Page) {
     Object.assign(serial, {requestPort: async () => port});
     Object.defineProperty(navigator, 'serial', {configurable: true, value: serial});
     document.addEventListener('ghostwire:test-serial-data', () => {
-      for (const text of ['DO', 'T\\r\\nDOT\\nCONFIRM\\n']) stream.enqueue(new TextEncoder().encode(text));
+      for (const text of ['BUT', 'TONS DOT\\r\\nBUTTONS DOT DASH\\nBUTTONS DASH\\nBUTTONS\\nBUTTONS CONFIRM\\n'])
+        stream.enqueue(new TextEncoder().encode(text));
     });
     document.addEventListener('ghostwire:test-serial-unplug', () => stream.error(new Error('Device unplugged')));
   })();`});
   await page.getByRole('button', {name: 'Clear word'}).click();
-  await page.getByLabel('Choose a word').selectOption('E');
   await page.getByRole('button', {name: 'Connect ESP32'}).click();
   await page.getByText('ESP32 connected', {exact: true}).waitFor();
   await page.evaluate(() => document.dispatchEvent(new Event('ghostwire:test-serial-data')));
-  await page.getByText('Exercise complete · E').waitFor();
+  await page.locator('.screen').getByText('A', {exact: true}).waitFor();
   await page.evaluate(() => document.dispatchEvent(new Event('ghostwire:test-serial-unplug')));
   await page.getByText('ESP32 disconnected. Reconnect or use the keyboard.').waitFor();
 }

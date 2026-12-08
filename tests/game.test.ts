@@ -49,15 +49,26 @@ test('serial parser handles partial lines, CRLF, batches and unknown input', () 
   assert.deepEqual(seen, ['DOT', 'DASH', 'CONFIRM', 'DELETE']);
 });
 
-test('serial input drops a duplicate burst and accepts the next press or a different command', () => {
+test('serial input treats interleaved held buttons independently and accepts them again after release', () => {
   const parser = new SerialLines();
   const seen: Command[] = [];
   const record = (command: Command) => seen.push(command);
   parser.accept('DOT\nDOT\n', record, 0);
-  parser.accept('DOT\n', record, 10);
-  parser.accept('DOT\n', record, 20);
+  parser.accept('DOT\nDASH\n', record, 25);
   parser.accept('DOT\nDASH\nCONFIRM\n', record, 55);
-  assert.deepEqual(seen, ['DOT', 'DOT', 'DASH', 'CONFIRM']);
+  parser.accept('DASH\nCONFIRM\n', record, 85);
+  parser.accept('DOT\nDASH\n', record, 130);
+  assert.deepEqual(seen, ['DOT', 'DASH', 'CONFIRM', 'DOT']);
+});
+
+test('button snapshots distinguish a hold from a new press even in the same read', () => {
+  const parser = new SerialLines();
+  const seen: Command[] = [];
+  const record = (command: Command) => seen.push(command);
+  parser.accept('BUT', record, 0);
+  parser.accept('TONS DOT\r\nBUTTONS DOT DASH\nBUTTONS DOT INVALID\nBUTTONS DOT\n', record, 0);
+  parser.accept('BUTTONS\nBUTTONS DOT\nBUTTONS\nBUTTONS CONFIRM\n', record, 0);
+  assert.deepEqual(seen, ['DOT', 'DASH', 'DOT', 'CONFIRM']);
 });
 
 test('ciphers are reversible and every configured mission length works', () => {

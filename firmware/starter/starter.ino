@@ -1,4 +1,6 @@
 // Wire the dot button between GPIO 3 and GND.
+String lastButtons;
+
 void setup() {
   Serial.begin(115200);
   pinMode(3, INPUT_PULLUP);
@@ -6,15 +8,18 @@ void setup() {
 }
 
 void loop() {
-  int pressedPin = -1;
+  String buttons;
 
   if (digitalRead(3) == LOW) {
-    Serial.println("DOT");
-    pressedPin = 3;
+    buttons += " DOT";
   }
 
-  // TODO: Add the other commands above and set pressedPin for each one.
-  do {
-    delay(25);
-  } while (pressedPin != -1 && digitalRead(pressedPin) == LOW);
+  // TODO: Copy the DOT block for the other three buttons.
+  if (buttons != lastButtons) {
+    Serial.print("BUTTONS");
+    Serial.println(buttons);
+    lastButtons = buttons;
+  }
+
+  delay(25);
 }

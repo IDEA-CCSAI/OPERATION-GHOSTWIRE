@@ -1,29 +1,41 @@
 import {useEffect, useRef, useState} from 'react';
 import {commands, type Command} from '../../shared/morse.ts';
 
-const duplicateWindowMs = 35;
+const legacyRepeatGapMs = 65;
+const isCommand = (value: string): value is Command => commands.some(command => command === value);
 
 export class SerialLines {
   private line = '';
   private discard = false;
-  private previous?: {command: Command; receivedAt: number};
+  private lastSeen = new Map<Command, number>();
+  private held = new Set<Command>();
 
   accept(chunk: string, receive: (command: Command) => void, receivedAt = performance.now()) {
     for (const character of chunk) {
       if (character === '\n') {
-        const command = this.line.trim() as Command;
-        if (!this.discard && commands.includes(command)) {
-          const duplicate = this.previous?.command === command &&
-            receivedAt - this.previous.receivedAt < duplicateWindowMs;
-          this.previous = {command, receivedAt};
-          if (!duplicate) receive(command);
-        }
+        if (!this.discard) this.receiveLine(this.line.trim(), receive, receivedAt);
         this.line = '';
         this.discard = false;
       } else if (!this.discard) {
         this.line += character;
         if (this.line.length > 64) { this.line = ''; this.discard = true; }
       }
+    }
+  }
+
+  private receiveLine(line: string, receive: (command: Command) => void, receivedAt: number) {
+    const [prefix, ...labels] = line.split(/\s+/);
+    if (prefix === 'BUTTONS' && labels.every(isCommand)) {
+      const previouslyHeld = this.held;
+      this.held = new Set(labels);
+      for (const button of this.held) {
+        if (!previouslyHeld.has(button)) receive(button);
+      }
+    } else if (isCommand(line)) {
+      // Older sketches send standalone commands without release information.
+      const previous = this.lastSeen.get(line);
+      this.lastSeen.set(line, receivedAt);
+      if (previous === undefined || receivedAt - previous >= legacyRepeatGapMs) receive(line);
     }
   }
 }
