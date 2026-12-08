@@ -3,6 +3,8 @@ import {commands, type Command} from '../../shared/morse.ts';
 
 const legacyRepeatGapMs = 65;
 const isCommand = (value: string): value is Command => commands.some(command => command === value);
+type SerialAction = 'press' | 'release' | 'tap';
+type ReceiveCommand = (command: Command, action: SerialAction) => void;
 
 export class SerialLines {
   private line = '';
@@ -10,7 +12,7 @@ export class SerialLines {
   private lastSeen = new Map<Command, number>();
   private held = new Set<Command>();
 
-  accept(chunk: string, receive: (command: Command) => void, receivedAt = performance.now()) {
+  accept(chunk: string, receive: ReceiveCommand, receivedAt = performance.now()) {
     for (const character of chunk) {
       if (character === '\n') {
         if (!this.discard) this.receiveLine(this.line.trim(), receive, receivedAt);
@@ -23,26 +25,31 @@ export class SerialLines {
     }
   }
 
-  private receiveLine(line: string, receive: (command: Command) => void, receivedAt: number) {
+  private receiveLine(line: string, receive: ReceiveCommand, receivedAt: number) {
     const [prefix, ...labels] = line.split(/\s+/);
     if (prefix === 'BUTTONS' && labels.every(isCommand)) {
       const previouslyHeld = this.held;
       this.held = new Set(labels);
+      for (const button of previouslyHeld) {
+        if (!this.held.has(button)) receive(button, 'release');
+      }
       for (const button of this.held) {
-        if (!previouslyHeld.has(button)) receive(button);
+        if (!previouslyHeld.has(button)) receive(button, 'press');
       }
     } else if (isCommand(line)) {
       // Older sketches send standalone commands without release information.
       const previous = this.lastSeen.get(line);
       this.lastSeen.set(line, receivedAt);
-      if (previous === undefined || receivedAt - previous >= legacyRepeatGapMs) receive(line);
+      if (previous === undefined || receivedAt - previous >= legacyRepeatGapMs) receive(line, 'tap');
     }
   }
 }
 
-export function useSerial(onCommand: (command: Command) => void, unlockAudio: () => void) {
+export function useSerial(onCommand: ReceiveCommand, unlockAudio: () => void, onDisconnect: () => void) {
   const receive = useRef(onCommand);
   receive.current = onCommand;
+  const stop = useRef(onDisconnect);
+  stop.current = onDisconnect;
   const device = useRef<SerialPort | null>(null);
   const reader = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
   const mounted = useRef(true);
@@ -55,6 +62,7 @@ export function useSerial(onCommand: (command: Command) => void, unlockAudio: ()
   async function disconnect() {
     if (!reader.current) return;
     closing.current = true;
+    stop.current();
     setState('closing');
     await reader.current.cancel().catch(() => {});
   }
@@ -86,10 +94,10 @@ export function useSerial(onCommand: (command: Command) => void, unlockAudio: ()
         while (!closing.current) {
           const {value, done} = await input.read();
           if (done) break;
-          lines.accept(decoder.decode(value, {stream: true}), command => {
+          lines.accept(decoder.decode(value, {stream: true}), (command, action) => {
             if (!mounted.current || closing.current) return;
-            setLast(command);
-            receive.current(command);
+            if (action !== 'release') setLast(command);
+            receive.current(command, action);
           });
         }
         if (!closing.current && mounted.current) setError('ESP32 disconnected. Reconnect or use the keyboard.');
@@ -102,6 +110,7 @@ export function useSerial(onCommand: (command: Command) => void, unlockAudio: ()
           'Could not open the port. Check the cable and close Arduino Serial Monitor.');
       }
     } finally {
+      stop.current();
       reader.current = null;
       device.current = null;
       if (opened && port) await port.close().catch(() => {});
@@ -115,6 +124,7 @@ export function useSerial(onCommand: (command: Command) => void, unlockAudio: ()
       if (event.target !== device.current) return;
       setError('ESP32 disconnected. Reconnect or use the keyboard.');
       closing.current = true;
+      stop.current();
       setState('closing');
       void reader.current?.cancel().catch(() => {});
     };

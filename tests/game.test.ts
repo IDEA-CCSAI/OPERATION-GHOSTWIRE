@@ -63,12 +63,14 @@ test('serial input treats interleaved held buttons independently and accepts the
 
 test('button snapshots distinguish a hold from a new press even in the same read', () => {
   const parser = new SerialLines();
-  const seen: Command[] = [];
-  const record = (command: Command) => seen.push(command);
+  const seen: string[] = [];
+  const record = (command: Command, action: string) => seen.push(`${command} ${action}`);
   parser.accept('BUT', record, 0);
   parser.accept('TONS DOT\r\nBUTTONS DOT DASH\nBUTTONS DOT INVALID\nBUTTONS DOT\n', record, 0);
   parser.accept('BUTTONS\nBUTTONS DOT\nBUTTONS\nBUTTONS CONFIRM\n', record, 0);
-  assert.deepEqual(seen, ['DOT', 'DASH', 'DOT', 'CONFIRM']);
+  assert.deepEqual(seen, [
+    'DOT press', 'DASH press', 'DASH release', 'DOT release', 'DOT press', 'DOT release', 'CONFIRM press',
+  ]);
 });
 
 test('ciphers are reversible and every configured mission length works', () => {

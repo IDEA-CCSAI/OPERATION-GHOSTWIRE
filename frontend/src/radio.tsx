@@ -1,13 +1,25 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {alphabet, commands, emptyInput, enter, morseChart, type Command, type Input, type RadioEvent} from '../../shared/morse.ts';
 import {type RadioAudio, useRadioAudio} from './audio';
+import {usePaddleRepeat} from './paddle-repeat';
 import {useSerial} from './serial';
 
-const keys: Record<string, Command> = {'.': 'DOT', '-': 'DASH', Backspace: 'DELETE', Enter: 'CONFIRM'};
+const keys: Partial<Record<string, Command>> = {
+  ArrowRight: 'DOT', ArrowLeft: 'DASH', '.': 'DOT', '-': 'DASH', Backspace: 'DELETE', Enter: 'CONFIRM',
+};
 const labels = {
-  DOT: {symbol: '·', label: 'Dot', key: '.'}, DASH: {symbol: '−', label: 'Dash', key: '−'},
+  DOT: {symbol: '·', label: 'Dot', key: '→'}, DASH: {symbol: '−', label: 'Dash', key: '←'},
   DELETE: {symbol: '⌫', label: 'Delete', key: 'Backspace'}, CONFIRM: {symbol: '↵', label: 'Confirm letter', key: 'Enter'},
 };
+const repeatSpeedKey = 'ghostwire:repeat-speed';
+
+function loadRepeatSpeed() {
+  try {
+    const speed = Number(localStorage.getItem(repeatSpeedKey));
+    if (speed >= 1 && speed <= 4) return speed;
+  } catch { /* Repeat controls also work without browser storage. */ }
+  return 3;
+}
 
 export function AudioControls({audio}: {audio: RadioAudio}) {
   return <div className="audio">
@@ -27,7 +39,7 @@ export function MorseConsole({disabled, onRadio, children, resetKey}: {
   const [input, setInput] = useState(emptyInput);
   const draft = useRef(input);
   const [latest, setLatest] = useState<Command>();
-  const handler = useRef<(command: Command) => void>(() => {});
+  const [repeatSpeed, setRepeatSpeed] = useState(loadRepeatSpeed);
   const apply = (command: Command) => {
     if (disabled) return;
     setLatest(command);
@@ -36,36 +48,56 @@ export function MorseConsole({disabled, onRadio, children, resetKey}: {
     setInput(next);
     if (next.event) {audio.play(next.event); onRadio?.(next.event);}
   };
-  handler.current = apply;
-  const serial = useSerial(apply, audio.unlock);
+  const {press, release, clear: stopRepeats} = usePaddleRepeat(apply, repeatSpeed, disabled);
+  const serial = useSerial((command, action) => {
+    if (action === 'release') release(`usb:${command}`);
+    else press(command, action === 'press' ? `usb:${command}` : undefined);
+  }, audio.unlock, () => stopRepeats('usb'));
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (disabled || event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
-      if (event.target instanceof HTMLElement && event.target.closest('input,select,textarea,button,a,[contenteditable]:not([contenteditable="false"])')) return;
+      if (disabled || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
       const command = keys[event.key];
       if (!command) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"])')) return;
+      const control = target?.closest<HTMLElement>('button,a,summary');
+      if (command === 'CONFIRM' && control) return;
       event.preventDefault();
+      if (event.repeat) return;
+      control?.blur();
       audio.unlock();
-      handler.current(command);
+      press(command, `keyboard:${event.code || event.key}`);
     };
+    const keyup = (event: KeyboardEvent) => release(`keyboard:${event.code || event.key}`);
+    const blur = () => stopRepeats('keyboard');
     window.addEventListener('keydown', keydown);
-    return () => window.removeEventListener('keydown', keydown);
-  }, [disabled, audio.unlock]);
+    window.addEventListener('keyup', keyup);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', keydown);
+      window.removeEventListener('keyup', keyup);
+      window.removeEventListener('blur', blur);
+    };
+  }, [disabled, audio.unlock, press, release, stopRepeats]);
 
-  const clear = () => {draft.current = emptyInput; setInput(emptyInput); setLatest(undefined);};
+  const clear = () => {stopRepeats(); draft.current = emptyInput; setInput(emptyInput); setLatest(undefined);};
   useEffect(() => {
+    stopRepeats();
     draft.current = emptyInput;
     setInput(emptyInput);
     setLatest(undefined);
-  }, [resetKey]);
+  }, [resetKey, stopRepeats]);
   return <section className="panel console">
     <div className="panel-head"><h2>Morse console</h2><span className="indicator" data-on={serial.state === 'connected'}>
       {serial.state === 'connected' ? 'ESP32 connected' : serial.state === 'opening' ? 'Opening port' : serial.state === 'closing' ? 'Closing port' : 'Keyboard ready'}
     </span></div>
     <div className="serial-bar">
       <button className="ghost" type="button" disabled={!serial.supported || serial.state === 'opening' || serial.state === 'closing'}
-        onClick={() => void (serial.state === 'connected' ? serial.disconnect() : serial.connect())}>
+        onClick={event => {
+          if (event.detail) event.currentTarget.blur();
+          void (serial.state === 'connected' ? serial.disconnect() : serial.connect());
+        }}>
         {serial.state === 'connected' ? 'Disconnect ESP32' : 'Connect ESP32'}
       </button>
       {serial.last && <small>Last USB command · {serial.last}</small>}
@@ -81,6 +113,16 @@ export function MorseConsole({disabled, onRadio, children, resetKey}: {
       data-last={latest === command} onClick={event => { event.currentTarget.blur(); audio.unlock(); apply(command); }}>
       <strong>{labels[command].symbol}</strong><span>{labels[command].label}</span><kbd>{labels[command].key}</kbd>
     </button>)}</div>
+    <label className="repeat-speed">
+      <span>Repeat speed</span>
+      <input type="range" min="1" max="4" step=".5" value={repeatSpeed} aria-label="Repeat speed"
+        aria-valuetext={`${repeatSpeed} repeats per second`} onChange={event => {
+          const speed = Number(event.target.value);
+          setRepeatSpeed(speed);
+          try {localStorage.setItem(repeatSpeedKey, String(speed));} catch { /* Optional preference storage. */ }
+        }}/>
+      <span>{repeatSpeed}/s</span>
+    </label>
     {children(input, clear)}
     <AudioControls audio={audio}/>
   </section>;

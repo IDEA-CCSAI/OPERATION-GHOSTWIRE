@@ -133,6 +133,7 @@ form > label { margin-block: .75rem; }
 .keypad button > strong { color: var(--amber); font: 700 1.65rem/1.15 var(--mono); }
 .keypad button[data-last="true"] { border-color: var(--amber); }
 .keypad span { font-size: .74rem; text-align: center; }
+.repeat-speed { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: .9rem; }
 kbd { color: var(--muted); font-size: .64rem; }
 .target { color: var(--green); font: 700 clamp(2.2rem, 5vw, 3.8rem)/1.15 var(--mono); margin: .8rem 0 1rem; overflow-wrap: anywhere; }
 .reference { grid-column: 1/-1; }

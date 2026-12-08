@@ -50,6 +50,7 @@ async function run(channel: string) {
     await sendKeys(spy, 'SOS');
     await spy.getByText('Exercise complete · SOS').waitFor();
     await spyContext.setOffline(false);
+    await verifyKeyboardRepeat(spy);
     await simulateController(spy);
     await admin.goto(base + '/admin');
     await admin.getByLabel('Password').fill(password);
@@ -160,12 +161,39 @@ async function sendKeys(page: Page, word: string) {
   for (const letter of word) {
     const code = morseChart.find(([value]) => value === letter)![1];
     for (const symbol of code) {
-      await page.keyboard.press(symbol);
+      await page.keyboard.press(symbol === '.' ? 'ArrowRight' : 'ArrowLeft');
       await page.waitForTimeout(12);
     }
     await page.keyboard.press('Enter');
     await page.waitForTimeout(12);
   }
+}
+
+async function verifyKeyboardRepeat(page: Page) {
+  const speed = page.getByRole('slider', {name: 'Repeat speed'});
+  const symbols = page.locator('.symbols');
+  const clear = page.getByRole('button', {name: 'Clear word'});
+  await speed.fill('4');
+  assert.equal(await speed.getAttribute('aria-valuetext'), '4 repeats per second');
+  await clear.click();
+  await page.keyboard.down('ArrowRight');
+  await symbols.getByText('··', {exact: true}).waitFor();
+  await page.keyboard.up('ArrowRight');
+  const released = await symbols.innerText();
+  await page.waitForTimeout(300);
+  assert.equal(await symbols.innerText(), released);
+
+  await speed.fill('1');
+  assert.equal(await speed.getAttribute('aria-valuetext'), '1 repeats per second');
+  await clear.click();
+  await page.keyboard.down('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await symbols.getByText('−·', {exact: true}).waitFor();
+  await page.keyboard.press('Backspace');
+  await symbols.getByText('−', {exact: true}).waitFor();
+  await page.keyboard.press('Enter');
+  await page.keyboard.up('ArrowLeft');
+  await page.locator('.screen').getByText('T', {exact: true}).waitFor();
 }
 
 async function simulateController(page: Page) {
@@ -186,6 +214,7 @@ async function simulateController(page: Page) {
       for (const text of ['BUT', 'TONS DOT\\r\\nBUTTONS DOT DASH\\nBUTTONS DASH\\nBUTTONS\\nBUTTONS CONFIRM\\n'])
         stream.enqueue(new TextEncoder().encode(text));
     });
+    document.addEventListener('ghostwire:test-serial-send', event => stream.enqueue(new TextEncoder().encode(event.detail)));
     document.addEventListener('ghostwire:test-serial-unplug', () => stream.error(new Error('Device unplugged')));
   })();`});
   await page.getByRole('button', {name: 'Clear word'}).click();
@@ -193,6 +222,13 @@ async function simulateController(page: Page) {
   await page.getByText('ESP32 connected', {exact: true}).waitFor();
   await page.evaluate(() => document.dispatchEvent(new Event('ghostwire:test-serial-data')));
   await page.locator('.screen').getByText('A', {exact: true}).waitFor();
+  await page.getByRole('slider', {name: 'Repeat speed'}).fill('4');
+  await page.getByRole('button', {name: 'Clear word'}).click();
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('ghostwire:test-serial-send', {detail: 'BUTTONS DOT\n'})));
+  await page.locator('.symbols').getByText('··', {exact: true}).waitFor();
   await page.evaluate(() => document.dispatchEvent(new Event('ghostwire:test-serial-unplug')));
   await page.getByText('ESP32 disconnected. Reconnect or use the keyboard.').waitFor();
+  const unplugged = await page.locator('.symbols').innerText();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.symbols').innerText(), unplugged);
 }

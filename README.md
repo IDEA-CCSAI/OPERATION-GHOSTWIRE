@@ -25,7 +25,9 @@ For live frontend and backend reloads run `npm.cmd run dev` and open [port 5173]
 
 Players can use **Back to team briefing** during play. **Release sender role** and **Leave decoder role** let them switch roles while staying on the team. **Leave team** signs them out as a participant and frees their role immediately. The Game Master can use **Back to home** and return to the active dashboard via **HQ console**.
 
-Practice works independently once the page has loaded. Use `.` for dot, `-` for dash, Backspace to delete, and Enter to confirm a letter. On-screen controls provide the same actions. Dots and dashes play short and long tones. Confirm plays a soft tick. Deleting a symbol plays one low tone, and deleting a letter plays two descending tones.
+Practice works independently once the page has loaded. Use Right Arrow for Dot, Left Arrow for Dash, Backspace to delete, and Enter to confirm a letter. The period and hyphen shortcuts and on-screen buttons still work. Use **Repeat speed** in Practice or Mission to set how quickly a held Dot or Dash repeats. The browser saves the preference. Delete and Confirm act once per press.
+
+Dots and dashes play short and long tones. Confirm plays a soft tick. Deleting a symbol plays one low tone, and deleting a letter plays two descending tones.
 
 ## ESP32-C3 controller
 
@@ -38,7 +40,9 @@ Open [the workshop starter](firmware/starter/starter.ino) or [the complete refer
 | Delete | 5 | `DELETE` |
 | Confirm letter | 6 | `CONFIRM` |
 
-Wire each switch between the indicated GPIO and GND. The reference sketch checks the buttons every 25 ms and sends a new line only when the set of held buttons changes. For example, `BUTTONS DOT` means the dot button is down, and `BUTTONS` means all buttons are up. The browser counts each new press once. The starter shows just `DOT` so students can copy the pattern for the other buttons. Check your board pinout and adjust the pin numbers if needed. Avoid boot-strapping pins and pins in use by onboard peripherals or native USB.
+Wire each switch between the indicated GPIO and GND. The reference sketch checks the buttons every 25 ms and sends a new line only when the set of held buttons changes. For example, `BUTTONS DOT` means the dot button is down, and `BUTTONS` means all buttons are up. The starter shows just `DOT` so students can copy the pattern for the other buttons. Check your board pinout and adjust the pin numbers if needed. Avoid boot-strapping pins and pins in use by onboard peripherals or native USB.
+
+ESP32 hold-to-repeat uses the current sketch's press and release messages. A held paddle leaves the other controls available.
 
 On a native USB board, enable **USB CDC On Boot** when the option is available. For a USB-to-UART board, disable it and select the USB-to-UART port. Upload and verify both press and release lines in Serial Monitor at 115200 baud. **Close Serial Monitor before clicking Connect ESP32** in desktop Chrome or Edge. Select the port when prompted.
 
