@@ -66,10 +66,20 @@ test('HTTP sessions and multiplayer actions reconcile across real sockets', {tim
     value(await spy.socket.emitWithAck('decoder:tune', empty));
     assert.equal(spy.snapshot.player!.transmissions.length, 0);
     value(await spy.socket.emitWithAck('decoder:tune', alpha.frequency));
-    const radio = new Promise<[number, RadioEvent]>(resolve =>
-      spy.socket.once('radio:morse', (channel, event) => resolve([channel, event])));
+    const radio = new Promise<[number, RadioEvent][]>(resolve => {
+      const events: [number, RadioEvent][] = [];
+      const receive = (channel: number, event: RadioEvent) => {
+        events.push([channel, event]);
+        if (events.length === 2) {
+          spy.socket.off('radio:morse', receive);
+          resolve(events);
+        }
+      };
+      spy.socket.on('radio:morse', receive);
+    });
     operator.socket.emit('sender:morse', {event: 'DOT', index: 0, lease: initial.lease});
-    assert.deepEqual(await radio, [alpha.frequency, 'DOT']);
+    operator.socket.emit('sender:morse', {event: 'DASH', index: 0, lease: initial.lease});
+    assert.deepEqual(await radio, [[alpha.frequency, 'DOT'], [alpha.frequency, 'DASH']]);
     const packet = {index: 0, word: alpha.mission[0], lease: initial.lease};
     const capture = new Promise<Snapshot>(resolve => {
       const received = (snapshot: Snapshot) => {

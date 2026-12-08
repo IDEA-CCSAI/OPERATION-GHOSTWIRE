@@ -39,7 +39,12 @@ export function createOperation(options: {
     if (options.origin) return origin === options.origin;
     return !options.secure && origin === 'http://' + host;
   };
-  type SocketData = {player: string; admin: string; channel: number | null; lastMorse?: number};
+  type SocketData = {
+    player: string;
+    admin: string;
+    channel: number | null;
+    radioWindow?: {start: number; count: number};
+  };
   const io = new Server<ClientEvents, ServerEvents, Record<string, never>, SocketData>(server, {
     serveClient: false, maxHttpBufferSize: 8_192,
     allowRequest: (request, allow) => allow(null, originAllowed(request.headers.origin, request.headers.host)),
@@ -178,9 +183,14 @@ export function createOperation(options: {
       try {
         const {event, lease, index} = actionSchemas.morse.parse(input);
         const channel = game.radio(id, lease, index);
-        const time = Date.now();
-        if (channel === null || time - (socket.data.lastMorse ?? 0) < 10) return;
-        socket.data.lastMorse = time;
+        if (channel === null) return;
+        const time = performance.now();
+        // A USB scan can report multiple new presses at the same time.
+        if (!socket.data.radioWindow || time - socket.data.radioWindow.start >= 80) {
+          socket.data.radioWindow = {start: time, count: 0};
+        }
+        if (socket.data.radioWindow.count >= 8) return;
+        socket.data.radioWindow.count++;
         for (const listener of sockets()) {
           if (listener.data.channel !== channel) continue;
           try {
