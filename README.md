@@ -69,7 +69,7 @@ Set `NODE_ENV=production`, `PUBLIC_ORIGIN=https://ghostwire.example.edu` with no
 - `npm test` runs input, rule, and multiplayer integration tests.
 - After building, `npm run test:browser` exercises installed Chrome and Edge in isolated browser profiles. Keyboard input simulates the controller.
 - For a manual multiplayer rehearsal, use separate browser profiles or devices for the game master, operator, and opposing intelligence agent. Tabs in one browser profile share the same team.
-- Each attacking team gets one guess per visible transmission. Distinct occurrences of a repeated word can each score. Compromise requires one opposing team to reach the threshold by itself. Completed missions close further intelligence claims.
+- Each attacking team gets one guess per visible transmission. Select the intercepted message, click **Decode**, enter the decoded word, choose the team you think sent it, and click **Submit to HQ**. Both the team and the word must be correct to score. Distinct occurrences of a repeated word can each score. Compromise requires one opposing team to reach the threshold by itself. Completed missions close further intelligence claims.
 - Sender reservations last roughly 15 seconds without a heartbeat. Completed words survive a handover. The local unfinished word clears on reconnect.
 - **No database is required.** Sessions, scores, mission progress, and lobby configuration live in server memory. A server restart clears the operation. There is no permanent account or results archive. Rehearse on the actual workshop boards and classroom network before the event.
 

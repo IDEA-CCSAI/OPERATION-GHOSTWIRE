@@ -210,8 +210,8 @@ export function createOperation(options: {
       socket.data.channel = channel;
     }));
     socket.on('decoder:intelligence', (input, respond) => ack(respond, () => {
-      const {id: transmission, answer} = actionSchemas.intelligence.parse(input);
-      return game.claim(id, socket.data.channel, transmission, answer);
+      const {id: transmission, answer, suspectedTeamId} = actionSchemas.intelligence.parse(input);
+      return game.claim(id, socket.data.channel, transmission, answer, suspectedTeamId);
     }));
   });
   const timer = setInterval(() => {

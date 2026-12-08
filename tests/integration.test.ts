@@ -97,7 +97,11 @@ test('HTTP sessions and multiplayer actions reconcile across real sockets', {tim
     assert.equal(transmission.ciphertext, cipherWord(packet.word, 'Atbash'));
     assert.equal(spy.snapshot.player!.sender, undefined);
     assert.equal(spy.snapshot.admin, undefined);
-    assert.equal(value(await spy.socket.emitWithAck('decoder:intelligence', {id: transmission.id, answer: packet.word})), true);
+    assert.equal('callSign' in transmission || 'teamId' in transmission, false);
+    const outcome = value(await spy.socket.emitWithAck('decoder:intelligence', {
+      id: transmission.id, answer: packet.word, suspectedTeamId: alpha.id,
+    }));
+    assert.deepEqual(outcome, {outcome: 'correct', points: 55});
     assert.equal(spy.snapshot.board.find(team => team.id === alpha.id)?.compromised, true);
     operator.socket.disconnect();
     const restored = await connect(operatorCookie);

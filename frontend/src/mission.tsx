@@ -1,8 +1,9 @@
-import {useEffect, useRef, useState, type FormEvent} from 'react';
+import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {Link, Navigate, useLocation, useNavigate} from 'react-router-dom';
-import {scoringLabels, type Role, type Snapshot, type TeamResult, type TransmissionView} from '../../shared/protocol.ts';
+import {scoringLabels, type IntelligenceResult, type Role, type Snapshot, type TeamResult, type TransmissionView} from '../../shared/protocol.ts';
 import type {RadioEvent} from '../../shared/morse.ts';
 import {useRadioAudio} from './audio';
+import {IntelligenceDialog, IntelligenceToast} from './intelligence';
 import {Briefing, Scoreboard, Timer, teamStatus} from './layout';
 import {errorText, post, refreshSession, socket, unpack, useLive} from './network';
 import {AudioControls, CipherReference, MorseConsole} from './radio';
@@ -194,10 +195,9 @@ function Decoder({player, snapshot}: {player: Player; snapshot: Snapshot}) {
   });
   const [direct, setDirect] = useState(String(channel));
   const [selected, setSelected] = useState('');
-  const [draft, setDraft] = useState({id: '', word: ''});
-  const [message, setMessage] = useState('');
+  const [report, setReport] = useState<Pick<TransmissionView, 'id' | 'ciphertext'>>();
+  const [result, setResult] = useState<IntelligenceResult>();
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const [signal, setSignal] = useState(false);
   const audio = useRadioAudio(player.audio);
   const {enabled, unlock} = audio;
@@ -233,23 +233,20 @@ function Decoder({player, snapshot}: {player: Player; snapshot: Snapshot}) {
   }, [channel]);
 
   const transmissions = connected && player.channel === channel ? player.transmissions : [];
-  const capture = selected ? transmissions.find(tx => tx.id === selected) : transmissions.find(tx => tx.eligible && !tx.attempted);
-  const answer = capture && draft.id === capture.id ? draft.word : '';
+  const capture = transmissions.find(tx => tx.id === selected) ?? transmissions.find(tx => tx.eligible && !tx.attempted);
   const canGuess = snapshot.state === 'ACTIVE' && !!capture?.eligible && !capture.attempted && connected;
+  const reported = report && transmissions.find(tx => tx.id === report.id);
+  const unavailable = !connected ? 'Reconnect to headquarters to submit.'
+    : snapshot.state !== 'ACTIVE' ? 'Wait for headquarters to resume the operation.'
+    : !reported ? 'This interception has expired.'
+    : reported.attempted ? 'Your team has already submitted a guess.'
+    : !reported.eligible ? 'This mission has closed to intelligence claims.'
+    : undefined;
+  const dismissResult = useCallback(() => setResult(undefined), []);
+
   function tune(value: number) {
-    setChannel(value); setDirect(String(value)); setSelected(''); setDraft({id: '', word: ''}); setMessage(''); setError(''); setSignal(false);
+    setChannel(value); setDirect(String(value)); setSelected(''); setError(''); setSignal(false);
     try {sessionStorage.setItem('ghostwire:' + snapshot.gameId, String(value));} catch { /* Optional. */ }
-  }
-  async function report(event: FormEvent) {
-    event.preventDefault();
-    if (!capture || !canGuess) return;
-    setBusy(true); setMessage(''); setError('');
-    try {
-      const correct = unpack(await socket.timeout(3500).emitWithAck('decoder:intelligence', {id: capture.id, answer}));
-      setMessage(correct ? 'Intelligence verified. Points awarded.' : 'Incorrect word. Your team’s attempt has been used.');
-      setDraft({id: '', word: ''});
-    } catch (error) {setError(errorText(error));}
-    finally {setBusy(false);}
   }
   return <div className="two-col" onClickCapture={unlockOnInteraction} onKeyDownCapture={unlockOnInteraction}>
     <section className="panel receiver"><div className="panel-head"><h2>Channel scanner</h2>
@@ -267,21 +264,23 @@ function Decoder({player, snapshot}: {player: Player; snapshot: Snapshot}) {
     <section className="panel"><h2>Intelligence report</h2>
       {transmissions.length ? <div className="captures">{transmissions.map(tx =>
         <Capture key={tx.id} transmission={tx} selected={tx.id === capture?.id}
-          onSelect={() => {setSelected(tx.id); setDraft({id: '', word: ''}); setMessage(''); setError('');}}/>)}</div>
+          onSelect={() => setSelected(tx.id)}/>)}</div>
         : <p>Scan other channels. Intercepted words appear here briefly when a team transmits.</p>}
-      <form onSubmit={report}><label>Decoded word<input autoComplete="off" spellCheck={false} autoCapitalize="characters" required maxLength={40}
-        value={answer} onChange={event => setDraft({id: capture?.id ?? '', word: event.target.value.toUpperCase()})} disabled={!canGuess || busy}/></label>
-        <button className="primary" disabled={!canGuess || busy || !/^[A-Z]+$/.test(answer.trim())}>Submit intelligence</button>
-      </form>
-      {message && <p role="status">{message}</p>}
+      {transmissions.length > 0 && <button type="button" className="primary" disabled={!canGuess}
+        onClick={() => { if (capture) setReport({id: capture.id, ciphertext: capture.ciphertext}); }}>Decode</button>}
       {error && <p role="alert" className="error">{error}</p>}
     </section>
+    {report && <IntelligenceDialog intercept={report} secondsRemaining={Math.ceil((reported?.ttl ?? 0) / 1000)}
+      teams={snapshot.board.filter(team => team.id !== player.team.id).sort((a, b) => a.name.localeCompare(b.name))}
+      unavailable={unavailable} onClose={() => setReport(undefined)}
+      onResult={next => {setReport(undefined); setResult(next);}}/>}
+    <IntelligenceToast result={result} onDismiss={dismissResult}/>
     <CipherReference />
   </div>;
 }
 function Capture({transmission: tx, selected, onSelect}: {transmission: TransmissionView; selected: boolean; onSelect: () => void}) {
   return <button type="button" className="capture" aria-pressed={selected} onClick={onSelect}>
-    <small>{tx.callSign}{tx.mine ? ' · Own team' : tx.attempted ? ' · Attempt used' : !tx.eligible ? ' · Mission closed' : ''}</small>
+    <small>{tx.mine ? 'Own team' : tx.attempted ? 'Attempt used' : !tx.eligible ? 'Mission closed' : 'Unknown sender'}</small>
     <strong>{tx.ciphertext}</strong><span>{Math.ceil(tx.ttl / 1000)}s</span>
   </button>;
 }

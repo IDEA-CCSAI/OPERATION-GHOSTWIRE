@@ -46,7 +46,7 @@ export const actionSchemas = {
   send: z.object({index: integer(0, 29), word: alphabetic, lease}),
   morse: z.object({event: z.enum(radioEvents), lease, index: integer(0, 29)}),
   heartbeat: lease,
-  intelligence: z.object({id: z.uuid(), answer: alphabetic}),
+  intelligence: z.object({id: z.uuid(), answer: alphabetic, suspectedTeamId: z.uuid()}),
   admin: z.enum(['start', 'pause', 'resume', 'end', 'reset']),
   remove: z.uuid(),
 };
@@ -65,8 +65,11 @@ export type AdminTeam = TeamResult & {
   code: string; senderTaken: boolean; senderConnected: boolean; members: {id: string; role: Role; connected: boolean}[];
 };
 export type TransmissionView = {
-  id: string; callSign: string; ciphertext: string; mine: boolean; attempted: boolean; eligible: boolean; ttl: number;
+  id: string; ciphertext: string; mine: boolean; attempted: boolean; eligible: boolean; ttl: number;
 };
+export type IntelligenceResult =
+  | {outcome: 'correct'; points: number}
+  | {outcome: 'wrong-team' | 'wrong-word'; points: 0};
 export type Snapshot = {
   gameId: string; state: State; remaining: number; joinable: boolean; endedEarly: boolean; board: TeamBoard[];
   player?: {
@@ -89,5 +92,5 @@ export interface ClientEvents {
   'sender:morse': (payload: z.input<typeof actionSchemas.morse>) => void;
   'sender:send': (payload: z.input<typeof actionSchemas.send>, ack: Ack<void>) => void;
   'decoder:tune': (channel: number, ack: Ack<void>) => void;
-  'decoder:intelligence': (payload: z.input<typeof actionSchemas.intelligence>, ack: Ack<boolean>) => void;
+  'decoder:intelligence': (payload: z.input<typeof actionSchemas.intelligence>, ack: Ack<IntelligenceResult>) => void;
 }

@@ -66,7 +66,7 @@ async function run(channel: string) {
     const report = await adminContext.request.get(base + '/api/state');
     const state = await report.json() as Reply<Snapshot>;
     assert.ok(state.ok && state.value.admin);
-    const [alpha, bravo] = state.value.admin.teams;
+    const [alpha, bravo, charlie] = state.value.admin.teams;
     for (const [page, code, role] of [[sender, alpha.code, 'Become radio operator'], [spy, bravo.code, 'Become intelligence agent']] as const) {
       await page.goto(base + '/mission');
       await page.getByLabel('Team code').fill(code);
@@ -97,11 +97,24 @@ async function run(channel: string) {
     await spy.getByText('Receiving Morse').waitFor();
     await spy.locator('html[data-test-radio-audio="playing"]').waitFor({state: 'attached'});
     await button(sender, 'Send Word').click();
-    await button(spy, 'Submit intelligence').waitFor();
     await spy.getByText(cipherWord(first, 'Atbash'), {exact: true}).waitFor();
-    await spy.getByLabel('Decoded word').fill(first);
-    await button(spy, 'Submit intelligence').click();
-    await spy.getByText('Intelligence verified. Points awarded.').waitFor();
+    const firstCard = spy.locator('.capture').filter({hasText: cipherWord(first, 'Atbash')});
+    assert.match(await firstCard.innerText(), /Unknown sender/);
+    assert.ok(!(await firstCard.innerText()).includes(alpha.name));
+    await button(spy, 'Decode').click();
+    const dialog = spy.getByRole('dialog', {name: 'Decode interception'});
+    await dialog.getByLabel('Decoded word').fill(first);
+    const submitIntel = dialog.getByRole('button', {name: 'Submit to HQ'});
+    assert.equal(await submitIntel.isDisabled(), true);
+    assert.equal(await dialog.getByRole('radio', {name: bravo.name, exact: true}).count(), 0);
+    await dialog.getByRole('radio', {name: charlie.name, exact: true}).check();
+    await dialog.getByRole('radio', {name: alpha.name, exact: true}).check();
+    assert.equal(await dialog.getByRole('radio', {name: charlie.name, exact: true}).isChecked(), false);
+    if (process.env.GHOSTWIRE_INTEL_SCREENSHOT && channel === 'chrome')
+      await dialog.screenshot({path: process.env.GHOSTWIRE_INTEL_SCREENSHOT, animations: 'disabled'});
+    await submitIntel.click();
+    await spy.getByText('Correct team and word', {exact: true}).waitFor();
+    await spy.getByText('+55 points', {exact: true}).waitFor();
     await button(spy, 'Mute audio').click();
     await button(spy, 'Enable audio').waitFor();
     await button(admin, 'Pause operation').click();
@@ -121,6 +134,14 @@ async function run(channel: string) {
     await sendKeys(sender, second);
     await button(sender, 'Send Word').click();
     await sender.locator('.target').filter({hasText: third}).waitFor();
+    await spy.getByText(cipherWord(second, 'Atbash'), {exact: true}).waitFor();
+    await button(spy, 'Decode').click();
+    await dialog.getByLabel('Decoded word').fill(second);
+    await dialog.getByRole('radio', {name: charlie.name, exact: true}).check();
+    await submitIntel.click();
+    await spy.getByText('Wrong team', {exact: true}).waitFor();
+    await spy.getByText('No points awarded', {exact: true}).waitFor();
+    assert.equal(await button(spy, 'Decode').isDisabled(), true);
     const previousCookie = (await senderContext.cookies(base)).find(cookie => cookie.name === 'gw_player')!;
     await sender.getByRole('link', {name: 'Back to team briefing'}).click();
     sender.once('dialog', dialog => void dialog.accept());

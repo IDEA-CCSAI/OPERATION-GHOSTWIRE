@@ -2,7 +2,7 @@ import {randomInt, randomUUID} from 'node:crypto';
 import {cipherWord, type Cipher} from '../shared/morse.ts';
 import {
   actionSchemas, configSchema, defaultConfig, scoringDefaults, teamNames,
-  type Config, type Role, type Score, type Snapshot, type State, type TeamBoard, type TeamResult,
+  type Config, type IntelligenceResult, type Role, type Score, type Snapshot, type State, type TeamBoard, type TeamResult,
 } from '../shared/protocol.ts';
 import type {z} from 'zod';
 
@@ -239,7 +239,7 @@ export class Game {
     }
   }
 
-  claim(token: string, channel: number | null, id: string, answer: string) {
+  claim(token: string, channel: number | null, id: string, answer: string, suspectedTeamId: string): IntelligenceResult {
     const player = this.player(token);
     requireGame(this.state === 'ACTIVE' && player.role === 'DECODER', 'Intelligence submission is unavailable.');
     const tx = this.transmissions.get(id);
@@ -249,8 +249,10 @@ export class Game {
     requireGame(attacker !== defender, 'Submit enemy transmissions only.');
     requireGame(defender.index < defender.mission.length, 'That mission is complete and closed to intelligence claims.');
     requireGame(!tx.attempts.has(attacker.id), 'Your team has already submitted a guess.');
+    requireGame(this.teams.some(team => team.id === suspectedTeamId && team !== attacker), 'Choose an enemy team.');
     tx.attempts.add(attacker.id);
-    if (answer !== defender.mission[tx.index]) return false;
+    if (suspectedTeamId !== defender.id) return {outcome: 'wrong-team', points: 0};
+    if (answer !== defender.mission[tx.index]) return {outcome: 'wrong-word', points: 0};
     this.award(attacker, 'intelligence');
     attacker.intercepted++;
     const key = attacker.id + ':' + defender.id;
@@ -261,8 +263,9 @@ export class Game {
       defender.compromised = true;
       this.award(attacker, 'compromise');
       this.award(defender, 'penalty');
+      return {outcome: 'correct', points: this.config.scoring.intelligence + this.config.scoring.compromise};
     }
-    return true;
+    return {outcome: 'correct', points: this.config.scoring.intelligence};
   }
 
   private award(team: Team, points: keyof typeof scoringDefaults) {
@@ -314,7 +317,7 @@ export class Game {
       teammates: [...this.players.values()].filter(member => member.team === team && connected.has(member.id)).length,
       range: [this.config.minChannel, this.config.maxChannel], audio: this.config.audio, channel: tuned,
       transmissions: [...this.transmissions.values()].filter(tx => tx.team.frequency === tuned).map(tx => ({
-        id: tx.id, callSign: tx.team.name, ciphertext: tx.ciphertext, mine: tx.team === team,
+        id: tx.id, ciphertext: tx.ciphertext, mine: tx.team === team,
         attempted: tx.attempts.has(team.id), eligible: tx.team !== team && tx.team.index < tx.team.mission.length,
         ttl: Math.max(0, tx.expires - radioTime),
       })).reverse(),

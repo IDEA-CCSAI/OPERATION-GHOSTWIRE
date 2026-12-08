@@ -102,8 +102,8 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
 .ghost { background: transparent; }
 .ghost:hover:not([disabled]) { background: #364139; }
 label { display: grid; gap: .3rem; color: var(--muted); font-size: .85rem; font-weight: 550; }
-input:not([type="range"], [type="checkbox"]), select { width: 100%; min-width: 0; border: 1px solid #5a6a5f; border-radius: 2px; background: var(--surface-deep); color: var(--text); padding: .48rem .64rem; min-height: 41px; }
-input[type="range"], input[type="checkbox"] { accent-color: var(--amber); }
+input:not([type="range"], [type="checkbox"], [type="radio"]), select { width: 100%; min-width: 0; border: 1px solid #5a6a5f; border-radius: 2px; background: var(--surface-deep); color: var(--text); padding: .48rem .64rem; min-height: 41px; }
+input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color: var(--amber); }
 form > label { margin-block: .75rem; }
 .panel > label { margin-top: .8rem; }
 .form-card { max-width: 470px; margin: clamp(.7rem, 5vh, 3rem) auto; }
@@ -166,6 +166,23 @@ summary { cursor: pointer; color: var(--amber); }
 .capture[aria-pressed="true"] { border-color: var(--amber); }
 .capture small { grid-column: 1/-1; color: var(--muted); }
 .capture strong, .capture span { font: 700 1rem var(--mono); color: var(--green); }
+.intel-dialog { width: min(420px, calc(100% - 2rem)); max-height: calc(100% - 2rem); overflow: auto; color: var(--text); box-shadow: 0 18px 70px #0008; }
+.intel-dialog::backdrop { background: #0b100dcc; }
+.intel-intercept { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
+.intel-dialog p strong { margin-left: .4rem; color: var(--green); }
+.intel-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; margin: .8rem 0 1.1rem; padding: 0; border: 0; }
+.intel-teams legend { margin-bottom: .45rem; font-weight: 700; }
+.intel-team { display: flex; align-items: center; gap: .4rem; min-height: 44px; padding: .45rem; border: 1px solid var(--line); background: var(--surface-deep); color: var(--text); cursor: pointer; }
+.intel-team:has(input:checked) { border-color: var(--amber); background: #433624; }
+.intel-team input { flex: none; margin: 0; }
+.intel-team span { overflow-wrap: anywhere; }
+.intel-actions { row-gap: .45rem; }
+.intel-toast { display: flex; align-items: center; gap: 1rem; position: fixed; right: 1rem; bottom: 1rem; z-index: 20; width: max-content; max-width: calc(100vw - 2rem); padding: .75rem .85rem; border: 1px solid var(--line); border-left: 4px solid #ffaaa0; box-shadow: 0 8px 28px #0007; background: var(--surface); }
+.intel-toast[data-correct="true"] { border-left-color: var(--green); }
+.intel-toast strong { color: #ffaaa0; }
+.intel-toast[data-correct="true"] strong { color: var(--green); }
+.intel-toast button { flex: none; min-height: 42px; }
+.intel-toast-quiet { position: fixed; width: 0; height: 0; overflow: hidden; }
 .scoreboard { margin-block: 1rem; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; margin-top: .65rem; border-collapse: collapse; text-align: left; font-size: .9rem; }

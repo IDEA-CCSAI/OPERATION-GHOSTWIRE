@@ -25,7 +25,7 @@ function fixture() {
     game.send('sender', lease, index, alpha.mission[index]);
     return view('spy', alpha.frequency).player!.transmissions[0].id;
   }
-  return {game, view, admin, alpha, bravo, lease, send, advance: (ms: number) => {time += ms;}};
+  return {game, view, admin, alpha, bravo, charlie, lease, send, advance: (ms: number) => {time += ms;}};
 }
 
 test('Morse handles boundaries, blanks, bad letters and both correction types', () => {
@@ -103,27 +103,40 @@ test('only the authorized sender can advance a word and a position scores once',
 test('compromise requires distinct positions intercepted by one team and scores once', () => {
   const {game, send, alpha, view} = fixture();
   const first = send(0);
-  assert.equal(game.claim('spy', alpha.frequency, first, alpha.mission[0]), true);
-  assert.throws(() => game.claim('spy', alpha.frequency, first, alpha.mission[0]), /already/);
+  assert.deepEqual(game.claim('spy', alpha.frequency, first, alpha.mission[0], alpha.id), {outcome: 'correct', points: 15});
+  assert.throws(() => game.claim('spy', alpha.frequency, first, alpha.mission[0], alpha.id), /already/);
   const second = send(1);
-  assert.equal(game.claim('other', alpha.frequency, second, alpha.mission[1]), true);
+  assert.deepEqual(game.claim('other', alpha.frequency, second, alpha.mission[1], alpha.id), {outcome: 'correct', points: 15});
   assert.equal(view('sender').player!.team.compromised, false);
-  assert.equal(game.claim('spy', alpha.frequency, second, alpha.mission[1]), true);
+  assert.deepEqual(game.claim('spy', alpha.frequency, second, alpha.mission[1], alpha.id), {outcome: 'correct', points: 55});
   assert.equal(view('sender').player!.team.score, -20);
   assert.equal(view('spy').player!.team.score, 70);
   const third = send(2);
-  assert.equal(game.claim('other', alpha.frequency, third, 'WRONG'), false);
-  assert.throws(() => game.claim('other', alpha.frequency, third, alpha.mission[2]), /already/);
+  assert.deepEqual(game.claim('other', alpha.frequency, third, 'WRONG', alpha.id), {outcome: 'wrong-word', points: 0});
+  assert.throws(() => game.claim('other', alpha.frequency, third, alpha.mission[2], alpha.id), /already/);
   send(3);
   assert.equal(view('sender').player!.team.score, 50);
   assert.equal(view('sender').player!.team.secured, false);
+});
+
+test('the wrong sender guess scores zero and uses only the guessing team’s attempt', () => {
+  const {game, send, alpha, bravo, charlie, view} = fixture();
+  const id = send(0);
+  const packet = view('spy', alpha.frequency).player!.transmissions[0];
+  assert.equal('callSign' in packet || 'teamId' in packet, false);
+  assert.throws(() => game.claim('spy', alpha.frequency, id, alpha.mission[0], bravo.id), /enemy team/);
+  assert.deepEqual(game.claim('spy', alpha.frequency, id, alpha.mission[0], charlie.id), {outcome: 'wrong-team', points: 0});
+  assert.equal(view('spy').player!.team.score, 0);
+  assert.equal(view('spy', alpha.frequency).player!.transmissions[0].attempted, true);
+  assert.throws(() => game.claim('spy', alpha.frequency, id, alpha.mission[0], alpha.id), /already/);
+  assert.deepEqual(game.claim('other', alpha.frequency, id, alpha.mission[0], alpha.id), {outcome: 'correct', points: 15});
 });
 
 test('completion commits before a later claim and awards a secured bonus', () => {
   const {game, send, alpha, view} = fixture();
   const first = send(0);
   send(1); send(2); send(3);
-  assert.throws(() => game.claim('spy', alpha.frequency, first, alpha.mission[0]), /closed/);
+  assert.throws(() => game.claim('spy', alpha.frequency, first, alpha.mission[0], alpha.id), /closed/);
   assert.equal(view('sender').player!.team.secured, true);
   assert.equal(view('sender').player!.team.score, 120);
 });
@@ -137,11 +150,11 @@ test('pause freezes visibility and timer, expiry rejects claims, clock finishes 
   advance(9000);
   assert.equal(view().remaining, remaining);
   assert.equal(view('spy', alpha.frequency).player!.transmissions[0].ttl, 1800);
-  assert.throws(() => game.claim('spy', alpha.frequency, transmission, alpha.mission[0]), /unavailable/);
+  assert.throws(() => game.claim('spy', alpha.frequency, transmission, alpha.mission[0], alpha.id), /unavailable/);
   game.control('resume');
   advance(1800);
   assert.equal(view('spy', alpha.frequency).player!.transmissions.length, 0);
-  assert.throws(() => game.claim('spy', alpha.frequency, transmission, alpha.mission[0]), /no longer available/);
+  assert.throws(() => game.claim('spy', alpha.frequency, transmission, alpha.mission[0], alpha.id), /no longer available/);
   advance(remaining);
   assert.equal(view().state, 'FINISHED');
 });
